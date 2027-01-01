@@ -224,4 +224,5 @@
   <string name="provider_model_display_name">Display name</string>
   <string name="provider_model_display_name_desc">Human-readable name for the model</string>
   <string name="provider_model_id">Model ID</string>
+  <string name="title_activity_safe_mode">Safe Mode</string>
 </resources>
