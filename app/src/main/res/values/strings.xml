@@ -224,4 +224,4 @@
   <string name="provider_model_display_name">Display name</string>
   <string name="provider_model_display_name_desc">Human-readable name for the model</string>
   <string name="provider_model_id">Model ID</string>
-  
+</resources>
