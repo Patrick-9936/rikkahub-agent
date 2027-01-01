@@ -311,14 +311,18 @@ internal fun ModelField(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            if (onClear != null && model != null) {
-                Icon(
-                    imageVector = HugeIcons.Cancel01,
-                    contentDescription = "Clear",
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(onClick = onClear),
-                )
+            // Fix #7: Show clear button when onClear is provided, regardless of model presence
+            if (onClear != null) {
+                IconButton(
+                    onClick = onClear,
+                ) {
+                    Icon(
+                        imageVector = if (model != null) HugeIcons.Cancel01 else HugeIcons.ArrowDown01,
+                        contentDescription = if (model != null) "Clear" else null,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                    )
+                }
             } else {
                 Icon(
                     imageVector = HugeIcons.ArrowDown01,
@@ -807,12 +811,13 @@ private fun ModelItem(
                         enabled = true,
                         onLongClick = {
                             haptics.gesture()
-                            onDismiss()
+                            // Fix #5: Navigate FIRST, then dismiss - prevents navigation cancellation
                             navController.navigate(
                                 Screen.SettingProviderDetail(
                                     providerSetting.id.toString()
                                 )
                             )
+                            onDismiss()
                         },
                         onClick = { onSelect(model) },
                         interactionSource = interactionSource,
