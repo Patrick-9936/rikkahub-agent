@@ -135,7 +135,7 @@
   <string name="automation_add_trigger">Add trigger</string>
   <string name="automation_condition_battery">Battery level</string>
   <string name="automation_condition_network">Network state</string>
-  <string name="automation_condition_time">Time</string>
+  <string name="automation_condition_time">Time reached</string>
   <string name="automation_edit">Edit automation</string>
   <string name="automation_empty">No automations yet</string>
   <string name="automation_enable">Enable</string>
@@ -327,6 +327,7 @@
   <string name="setting_search_page_search_engine">Search engine</string>
   <string name="setting_search_page_search_engine_desc">Engine used for web searches</string>
   <string name="shortcut_media_creation">Media Creation</string>
+  <string name="shortcut_take_picture">Take Picture &amp; Ask</string>
   <string name="title_activity_safe_mode">Safe Mode</string>
   <string name="translator_page_title">Translator</string>
 </resources>
