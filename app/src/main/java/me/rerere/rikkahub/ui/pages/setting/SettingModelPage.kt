@@ -174,6 +174,23 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
         type = ModelType.CHAT,
     )
 
+    // Fix #2: Single ModelListSheet keyed by which model picker is open
+    // Track which model state is currently open
+    var activeModelState by remember { mutableStateOf<ModelListState?>(null) }
+    val modelStates = listOf(
+        chatModel to { vm.updateSettings { latest ->
+            latest.copy(
+                chatModelId = it.id,
+                preferAutoChatModel = it.id == me.rerere.rikkahub.data.datastore.DEFAULT_AUTO_MODEL_ID,
+            )
+        } },
+        fastModel to { vm.updateSettings { latest -> latest.copy(fastModelId = it.id) } },
+        memoryModel to { vm.updateSettings { latest -> latest.copy(memoryModelId = it.id) } },
+        translateModel to { vm.updateSettings { latest -> latest.copy(translateModeId = it.id) } },
+        ocrModel to { vm.updateSettings { latest -> latest.copy(ocrModelId = it.id) } },
+        compressModel to { vm.updateSettings { latest -> latest.copy(compressModelId = it.id) } },
+    )
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding,
@@ -190,6 +207,7 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
                     state = chatModel,
                     iconContainerColor = containerColor,
                     iconContentColor = contentColor,
+                    onOpen = { activeModelState = chatModel },
                 )
             }
         }
@@ -205,6 +223,7 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
                     state = fastModel,
                     iconContainerColor = containerColor,
                     iconContentColor = contentColor,
+                    onOpen = { activeModelState = fastModel },
                 )
                 item(
                     headlineContent = { Text(stringResource(R.string.assistant_page_thinking_budget)) },
@@ -248,6 +267,7 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
                     iconContentColor = contentColor,
                     placeholder = R.string.setting_model_page_memory_model_follow_fast,
                     onClear = { vm.updateSettings { latest -> latest.copy(memoryModelId = null) } },
+                    onOpen = { activeModelState = memoryModel },
                 )
                 // 没设置时推理强度也跟着快速模型
                 if (memoryModel.currentModel != null) {
@@ -276,6 +296,7 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
                     state = translateModel,
                     iconContainerColor = containerColor,
                     iconContentColor = contentColor,
+                    onOpen = { activeModelState = translateModel },
                 )
                 modelItem(
                     icon = HugeIcons.ScanText,
@@ -284,6 +305,7 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
                     state = ocrModel,
                     iconContainerColor = containerColor,
                     iconContentColor = contentColor,
+                    onOpen = { activeModelState = ocrModel },
                 )
                 // 上下文压缩用的模型，跟翻译/OCR 一样属于辅助模型
                 modelItem(
@@ -293,6 +315,7 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
                     state = compressModel,
                     iconContainerColor = containerColor,
                     iconContentColor = contentColor,
+                    onOpen = { activeModelState = compressModel },
                 )
             }
         }
@@ -304,28 +327,15 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
         }
     }
 
-    ModelListSheet(state = chatModel) {
-        vm.updateSettings { latest ->
-            latest.copy(
-                chatModelId = it.id,
-                preferAutoChatModel = it.id == me.rerere.rikkahub.data.datastore.DEFAULT_AUTO_MODEL_ID,
+    // Fix #2: Single ModelListSheet rendered once, keyed by activeModelState
+    activeModelState?.let { state ->
+        val onSelect = modelStates.associateBy({ it.first })[state]?.second
+        onSelect?.let { selectCallback ->
+            ModelListSheet(
+                state = state,
+                onSelect = selectCallback,
             )
         }
-    }
-    ModelListSheet(state = fastModel) {
-        vm.updateSettings { latest -> latest.copy(fastModelId = it.id) }
-    }
-    ModelListSheet(state = memoryModel) {
-        vm.updateSettings { latest -> latest.copy(memoryModelId = it.id) }
-    }
-    ModelListSheet(state = translateModel) {
-        vm.updateSettings { latest -> latest.copy(translateModeId = it.id) }
-    }
-    ModelListSheet(state = ocrModel) {
-        vm.updateSettings { latest -> latest.copy(ocrModelId = it.id) }
-    }
-    ModelListSheet(state = compressModel) {
-        vm.updateSettings { latest -> latest.copy(compressModelId = it.id) }
     }
 }
 
@@ -339,6 +349,7 @@ private fun CardGroupScope.modelItem(
     iconContentColor: Color,
     @StringRes placeholder: Int = R.string.model_list_select_model,
     onClear: (() -> Unit)? = null,
+    onOpen: (() -> Unit)? = null,
 ) = formItem(
     headlineContent = { Text(stringResource(title)) },
     supportingContent = { Text(stringResource(description)) },
@@ -348,7 +359,10 @@ private fun CardGroupScope.modelItem(
 ) {
     ModelField(
         model = state.currentModel,
-        onClick = { state.open() },
+        onClick = {
+            onOpen?.invoke()
+            state.open()
+        },
         placeholder = stringResource(placeholder),
         onClear = onClear,
     )
