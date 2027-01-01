@@ -235,7 +235,6 @@
   <string name="model_field_clear">Clear selection</string>
   <string name="model_list_auto_badge">Auto (default)</string>
   <string name="model_list_current">Current</string>
-  <string name="model_list_favorite">Favorites</string>
   <string name="model_list_favorites">Favorites</string>
   <string name="model_list_no_providers">No available AI providers, please add in settings</string>
   <string name="model_list_search_hint">Search models...</string>
