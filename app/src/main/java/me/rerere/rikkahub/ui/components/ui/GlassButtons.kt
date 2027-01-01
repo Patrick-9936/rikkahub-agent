@@ -111,7 +111,7 @@ fun GlassButton(
                 shape = shapes.shape,
                 policy = policy,
                 containerColor = tone,
-                tintAlphaScale = fillScale(policy, target, FILDED_MIN_TINT),
+                tintAlphaScale = fillScale(policy, target, FILLED_MIN_TINT),
             )
         } else {
             modifier
