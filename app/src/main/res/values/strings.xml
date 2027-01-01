@@ -122,6 +122,7 @@
   <string name="chat_empty">Start a new conversation</string>
   <string name="chat_input_hint">Message</string>
   <string name="chat_input_placeholder">Type a message...</string>
+  <string name="chat_input_reasoning_placeholder">Enter reasoning prompt...</string>
   <string name="chat_menu_copy">Copy</string>
   <string name="chat_menu_delete">Delete</string>
   <string name="chat_menu_edit">Edit</string>
