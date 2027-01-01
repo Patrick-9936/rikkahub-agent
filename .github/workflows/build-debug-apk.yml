@@ -91,3 +91,4 @@ jobs:
           name: rikkahub-agent-debug-${{ github.sha }}
           path: dist/*.apk
           if-no-files-found: error
+# force re-scan
