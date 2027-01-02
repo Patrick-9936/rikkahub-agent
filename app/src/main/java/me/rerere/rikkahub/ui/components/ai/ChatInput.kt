@@ -237,23 +237,20 @@ fun ChatInput(
     val scrimColor = MaterialTheme.colorScheme.background
     val scrimEndAlpha = if (glassLevel > 0) 0.82f else 1f
     val imeInsets = WindowInsets.ime
-    Surface(
-        color = Color.Transparent,
-        modifier = Modifier.drawWithCache {
-            val brush = Brush.verticalGradient(
-                colors = listOf(scrimColor.copy(alpha = 0f), scrimColor.copy(alpha = scrimEndAlpha)),
-                startY = 0f,
-                endY = (size.height - imeInsets.getBottom(this)).coerceAtLeast(1f),
-            )
-            onDrawBehind { drawRect(brush) }
-        },
-    ) {
+    
+    // State for completion popup - hoisted to ChatInput level to escape clipping
+    var completionList by remember { mutableStateOf<ChatCompletionList?>(null) }
+    var isFocused by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        // Main input column (clipped)
         Column(
-            modifier = modifier
+            modifier = Modifier
                 .imePadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 8.dp)
-                .padding(bottom = 8.dp),
+                .padding(bottom = 8.dp)
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             MessageQueuePanel(
@@ -310,6 +307,10 @@ fun ChatInput(
                         assistant = assistant,
                         completionProviders = completionProviders,
                         onSendMessage = { sendMessage() },
+                        completionList = completionList,
+                        onCompletionListChange = { completionList = it },
+                        isFocused = isFocused,
+                        onFocusChanged = { isFocused = it },
                     )
 
                     Row(
@@ -413,12 +414,24 @@ fun ChatInput(
             }
 
         }
-    }
 
-    ModelListSheet(
-        state = modelListState,
-        onSelect = onUpdateChatModel,
-    )
+        // Bottom sheet overlay - rendered OUTSIDE clipped Surface (Fix #1)
+        ModelListSheet(
+            state = modelListState,
+            onSelect = onUpdateChatModel,
+        )
+        
+        // Completion popup overlay - rendered OUTSIDE clipped Surface (Fix #1)
+        completionList?.takeIf { it.items.isNotEmpty() }?.let { list ->
+            CompletionPopup(
+                completionList = list,
+                onItemClick = { item ->
+                    state.applyCompletion(list.replacementRange, item)
+                    completionList = null
+                },
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -527,6 +540,10 @@ private fun TextInputRow(
     assistant: Assistant,
     completionProviders: List<ChatCompletionProvider>,
     onSendMessage: () -> Unit,
+    completionList: ChatCompletionList?,
+    onCompletionListChange: (ChatCompletionList?) -> Unit,
+    isFocused: Boolean,
+    onFocusChanged: (Boolean) -> Unit,
 ) {
     val settings = LocalSettings.current
     val quickMessages = remember(settings.quickMessages, assistant.quickMessageIds) {
@@ -534,6 +551,47 @@ private fun TextInputRow(
     }
 
     var isEditingReasoning by remember { mutableStateOf(false) }
+    var isFullScreen by remember { mutableStateOf(false) }
+    val receiveContentListener = rememberPasteLongTextAsFileListener(state)
+
+    LaunchedEffect(completionProviders, isFocused) {
+        if (!isFocused || completionProviders.isEmpty()) {
+            onCompletionListChange(null)
+            return@LaunchedEffect
+        }
+
+        snapshotFlow {
+            ChatCompletionContext(
+                text = state.textContent.text.toString(),
+                selection = state.textContent.selection,
+            )
+        }.collectLatest { context ->
+            val lists = completionProviders.mapNotNull { provider ->
+                try {
+                    provider.complete(context)
+                        ?.takeIf { it.items.isNotEmpty() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            val primary = lists.firstOrNull()
+            onCompletionListChange(primary?.let { list ->
+                val mergedItems = lists
+                    .filter { it.replacementRange == list.replacementRange }
+                    .flatMap { it.items }
+                    .distinctBy { it.label to it.insertText }
+                    .sortedWith(
+                        compareByDescending<ChatCompletionItem> { it.sortScore }
+                            .thenBy { it.label.length }
+                            .thenBy { it.label.lowercase() }
+                    )
+                    .take(8)
+                list.copy(items = mergedItems)
+            })
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -566,60 +624,6 @@ private fun TextInputRow(
             }
         }
 
-        var isFocused by remember { mutableStateOf(false) }
-        var isFullScreen by remember { mutableStateOf(false) }
-        var completionList by remember { mutableStateOf<ChatCompletionList?>(null) }
-        val receiveContentListener = rememberPasteLongTextAsFileListener(state)
-
-        LaunchedEffect(completionProviders, isFocused) {
-            if (!isFocused || completionProviders.isEmpty()) {
-                completionList = null
-                return@LaunchedEffect
-            }
-
-            snapshotFlow {
-                ChatCompletionContext(
-                    text = state.textContent.text.toString(),
-                    selection = state.textContent.selection,
-                )
-            }.collectLatest { context ->
-                val lists = completionProviders.mapNotNull { provider ->
-                    try {
-                        provider.complete(context)
-                            ?.takeIf { it.items.isNotEmpty() }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
-                val primary = lists.firstOrNull()
-                completionList = primary?.let { list ->
-                    val mergedItems = lists
-                        .filter { it.replacementRange == list.replacementRange }
-                        .flatMap { it.items }
-                        .distinctBy { it.label to it.insertText }
-                        .sortedWith(
-                            compareByDescending<ChatCompletionItem> { it.sortScore }
-                                .thenBy { it.label.length }
-                                .thenBy { it.label.lowercase() }
-                        )
-                        .take(8)
-                    list.copy(items = mergedItems)
-                }
-            }
-        }
-
-        completionList?.takeIf { it.items.isNotEmpty() }?.let { list ->
-            CompletionPopup(
-                completionList = list,
-                onItemClick = { item ->
-                    state.applyCompletion(list.replacementRange, item)
-                    completionList = null
-                },
-            )
-        }
-
         TextField(
             state = state.textContent,
             modifier = Modifier
@@ -627,7 +631,7 @@ private fun TextInputRow(
                 .testTag("chat_input")
                 .contentReceiver(receiveContentListener)
                 .onFocusChanged {
-                    isFocused = it.isFocused
+                    onFocusChanged(it.isFocused)
                 },
             shape = MaterialTheme.shapes.largeIncreased,
             placeholder = {

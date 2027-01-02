@@ -108,7 +108,7 @@ internal fun PromptSettingsPage(settings: Settings, vm: SettingVM, contentPaddin
         PromptEditSheet(
             title = stringResource(slot.title),
             description = stringResource(slot.variables),
-            value = slot.get(settings),
+            initialValue = slot.get(settings),
             onValueChange = { value -> vm.updateSettings { latest -> slot.set(latest, value) } },
             onReset = { vm.updateSettings { latest -> slot.set(latest, slot.default) } },
             onDismiss = { editing = null },
@@ -198,21 +198,22 @@ private fun CardGroupScope.promptItem(
 private fun PromptEditSheet(
     title: String,
     description: String,
-    value: String,
+    initialValue: String,
     onValueChange: (String) -> Unit,
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // Поле держит свой текст: значение приходит из настроек через запись на диск и обратно,
-    // и пока диск отвечает, в поле успевало вернуться предыдущее состояние — курсор прыгал
-    // назад на каждый символ. Наружу по-прежнему уходит каждое нажатие.
-    var text by remember { mutableStateOf(value) }
-    var emitted by remember { mutableStateOf(value) }
-    LaunchedEffect(value) {
-        // Эхо собственного ввода не подхватываем — только то, что пришло помимо нас (сброс)
-        if (value != emitted) {
-            text = value
-            emitted = value
+    // Local text state is source of truth while editing.
+    // Only sync from initialValue when sheet opens (via LaunchedEffect on initialValue).
+    // On focus loss, commit to settings. This avoids the race where DataStore echo
+    // overwrites the local buffer mid-typing.
+    var text by remember { mutableStateOf(initialValue) }
+    var hasUserEdited by remember { mutableStateOf(false) }
+
+    // Sync from initialValue only when sheet opens (initialValue changes when slot changes)
+    LaunchedEffect(initialValue) {
+        if (!hasUserEdited) {
+            text = initialValue
         }
     }
 
@@ -244,7 +245,7 @@ private fun PromptEditSheet(
                 value = text,
                 onValueChange = { typed ->
                     text = typed
-                    emitted = typed
+                    hasUserEdited = true
                     onValueChange(typed)
                 },
                 // 键盘弹出后高度不够时让输入框让位，下面的按钮不被挤出去
@@ -253,11 +254,19 @@ private fun PromptEditSheet(
                     .weight(1f, fill = false),
                 maxLines = 15,
             )
-            TextButton(
-                onClick = onReset,
-                modifier = Modifier.align(Alignment.End),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
             ) {
-                Text(stringResource(R.string.setting_model_page_reset_to_default))
+                TextButton(
+                    onClick = {
+                        text = initialValue
+                        hasUserEdited = false
+                        onReset()
+                    },
+                ) {
+                    Text(stringResource(R.string.setting_model_page_reset_to_default))
+                }
             }
         }
     }

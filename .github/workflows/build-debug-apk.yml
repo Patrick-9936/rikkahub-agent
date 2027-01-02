@@ -1,0 +1,94 @@
+name: Build Debug APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: 'Build variant'
+        required: false
+        default: 'github'
+        type: choice
+        options:
+          - github
+          - play
+
+concurrency:
+  group: build-debug-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web-ui/pnpm-lock.yaml
+
+      - name: Set up bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install web-ui dependencies
+        working-directory: web-ui
+        run: |
+          bun install
+          pnpm install --frozen-lockfile
+
+      - name: Gradle cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Grant execute permission
+        run: chmod +x gradlew
+
+      - name: Compile
+        run: ./gradlew compileDebugKotlin --stacktrace
+
+      - name: Assemble Debug APK
+        timeout-minutes: 30
+        run: |
+          ./gradlew assemble${{ github.event.inputs.variant }}Debug --stacktrace --no-configuration-cache
+
+      - name: Collect APKs
+        run: |
+          mkdir -p dist
+          VARIANT="${{ github.event.inputs.variant }}"
+          find app/build/outputs/apk/${VARIANT}/debug -name "*.apk" -exec cp {} dist/ \;
+          ls -l dist
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: rikkahub-agent-debug-${{ github.sha }}
+          path: dist/*.apk
+          if-no-files-found: error
+# force re-scan

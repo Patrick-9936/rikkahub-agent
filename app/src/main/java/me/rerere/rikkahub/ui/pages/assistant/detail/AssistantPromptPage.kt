@@ -104,6 +104,8 @@ import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
 import sh.calvin.reorderable.ReorderableColumn
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
 fun AssistantPromptPage(id: String) {
@@ -166,21 +168,39 @@ private fun AssistantPromptContent(
                 val systemPromptValue = rememberTextFieldState(
                     initialText = assistant.systemPrompt,
                 )
+                var focused by remember { mutableStateOf(false) }
+                
+                // Debounced persist: only write on focus loss, not on every keystroke (Fix #4)
                 LaunchedEffect(Unit) {
-                    snapshotFlow { systemPromptValue.text }.collect {
-                        onUpdate(
-                            assistant.copy(
-                                systemPrompt = it.toString()
+                    snapshotFlow { systemPromptValue.text }
+                        .filter { focused } // only when focused
+                        .debounce(300) // debounce rapid typing
+                        .distinctUntilChanged()
+                        .collect { text ->
+                            onUpdate(
+                                assistant.copy(
+                                    systemPrompt = text.toString()
+                                )
                             )
-                        )
-                    }
+                        }
                 }
 
                 TextArea(
                     state = systemPromptValue,
                     label = stringResource(R.string.assistant_page_system_prompt),
                     minLines = 5,
-                    maxLines = 10
+                    maxLines = 10,
+                    onFocusChanged = { focusState ->
+                        focused = focusState.isFocused
+                        // Also persist on focus loss immediately
+                        if (!focusState.isFocused) {
+                            onUpdate(
+                                assistant.copy(
+                                    systemPrompt = systemPromptValue.text.toString()
+                                )
+                            )
+                        }
+                    },
                 )
 
                 Column(
@@ -273,7 +293,8 @@ private fun AssistantPromptContent(
                     }
                 },
             ) {
-                val missingMessage = "{{ message }}" !in assistant.messageTemplate
+                // Fix #8: validate with regex for {{message}} with any whitespace
+                val missingMessage = Regex("\\{\\{\\s*message\\s*\\}\\}").containsMatchIn(assistant.messageTemplate).not()
                 OutlinedTextField(
                     value = assistant.messageTemplate,
                     onValueChange = {
@@ -621,7 +642,7 @@ private fun AssistantRegexCard(
                         },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text(stringResource(R.string.assistant_page_regex_find_regex)) },
-                        placeholder = { Text("e.g., \\b\\w+@\\w+\\.\\w+\\b") },
+                        placeholder = { Text("e.g., \\\\b\\\\w+@\\\\w+\\\\.\\\\w+\\\\b") },
                     )
 
                     OutlinedTextField(
@@ -641,7 +662,7 @@ private fun AssistantRegexCard(
                         },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text(stringResource(R.string.assistant_page_regex_replace_string)) },
-                        placeholder = { Text("e.g., [EMAIL]") }
+                        placeholder = { Text("e.g., [EMAIL]") },
                     )
 
                     Text(

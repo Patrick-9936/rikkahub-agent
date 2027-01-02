@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.isSpecified
+import me.rerere.rikkahub.ui.components.glass.GlassPaint
 import me.rerere.rikkahub.ui.components.glass.GlassPolicy
 import me.rerere.rikkahub.ui.components.glass.GlassTarget
 import me.rerere.rikkahub.ui.components.glass.glassSurfaceFor
@@ -229,7 +230,7 @@ fun GlassOutlinedButton(
 /**
  * [TextButton] со стеклом **только на время нажатия**.
  *
- * У текстовой кнопки нет фона by design: постоянная заливка превратила бы её в
+ * У текстовой кнопки нет фона by design: постоянная заливка превратила бы неё в
  * [GlassFilledTonalButton] и убила весь смысл контурной иерархии. Поэтому стекло появляется
  * ровно на press — это и есть «нажатие как прикосновение к стеклу», и стоит оно ноль
  * в кадре, пока кнопка не нажата.
